@@ -1,13 +1,25 @@
 const STORAGE_KEY = "focusgrid_state_v2";
 const PRO_STORAGE_KEY = "focusgrid_pro";
+const LICENSE_STORAGE_KEY = "focusgrid_license_key";
+const SUPABASE_URL = "https://ciarwgifubhprzecmqob.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNpYXJ3Z2lmdWJocHJ6ZWNtcW9iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgxNjY3MTEsImV4cCI6MjExMzc0MjcxMX0.Af1vN8DNmBod7WtY-yBalgQzEeNGZlR7xPJf1IdQNxE";
 const PAYMENT_LINK_URL = "https://rzp.io/l/focusgrid-pro"; // Replace with your live Razorpay / Gumroad / Lemon Squeezy link
 const VALID_KEYS = ["FG-PRO-2026-DEMO", "FG-PRO-2026-BETA", "FOCUS-PRO-2026"];
 const FREE_HABIT_LIMIT = 3;
 const FREE_ACTIVE_TASK_LIMIT = 5;
+const DEFAULT_TAGS = ["Study", "Coding", "Work", "Reading"];
 const PRO_THEMES = new Set(["matcha", "sunset"]);
 const RING_CIRCUMFERENCE = 2 * Math.PI * 96;
 const DAY_KEYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const todayIndex = () => (new Date().getDay() + 6) % 7;
+const todayIso = () => new Date().toISOString().slice(0, 10);
+
+const supabaseClient =
+  window.supabase && typeof window.supabase.createClient === "function"
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    : null;
+let currentUser = null;
+let syncTimer = null;
 
 let isPro = localStorage.getItem(PRO_STORAGE_KEY) === "true";
 
@@ -43,6 +55,13 @@ function syncProUI() {
 
 function defaultState() {
   const t = todayIndex();
+  const history = {};
+  for (let i = 0; i < 30; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const key = d.toISOString().slice(0, 10);
+    history[key] = i === 0 ? 50 : ((i * 23) % 115);
+  }
   return {
     theme: "light",
     focusMin: 25,
@@ -52,6 +71,12 @@ function defaultState() {
     focusMinutesToday: 50,
     sessionsToday: 2,
     weeklyMinutes: [65, 90, 45, 110, 75, 40, 50].map((v, i) => (i === t ? 50 : v)),
+    activeTag: "Study",
+    customTags: [],
+    subjectMinutes: { Study: 50, Coding: 0, Work: 0, Reading: 0 },
+    dailyHistory: history,
+    countdownLabel: "",
+    countdownDate: "",
     tasks: [
       { id: crypto.randomUUID(), text: "Finish chapter 3 notes", done: true },
       { id: crypto.randomUUID(), text: "Practice 20 quiz questions", done: false },
@@ -91,6 +116,78 @@ function loadState() {
 
 function saveState() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  if (currentUser && supabaseClient) {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => pushCloudState(), 900);
+  }
+}
+
+async function pushCloudState() {
+  if (!currentUser || !supabaseClient) return;
+  const syncEl = document.getElementById("sync-status");
+  try {
+    if (syncEl) {
+      syncEl.textContent = "Syncing…";
+      syncEl.classList.remove("hidden");
+    }
+    const { error } = await supabaseClient.from("profiles").upsert({
+      id: currentUser.id,
+      email: currentUser.email,
+      is_pro: isPro,
+      license_key: localStorage.getItem(LICENSE_STORAGE_KEY) || null,
+      app_state: state,
+      updated_at: new Date().toISOString(),
+    });
+    if (!error && syncEl) {
+      syncEl.textContent = "Synced ✓";
+      syncEl.classList.remove("hidden");
+      const lastEl = document.getElementById("sync-last-time");
+      if (lastEl) lastEl.textContent = `Last synced at ${new Date().toLocaleTimeString()}`;
+    }
+  } catch (_) {}
+}
+
+async function pullCloudProfile(user) {
+  if (!supabaseClient || !user) return;
+  currentUser = user;
+  const btnSync = document.getElementById("btn-cloud-sync");
+  if (btnSync) btnSync.textContent = "Synced";
+  const signedOut = document.getElementById("sync-signed-out");
+  const signedIn = document.getElementById("sync-signed-in");
+  const emailEl = document.getElementById("sync-user-email");
+  if (signedOut) signedOut.classList.add("hidden");
+  if (signedIn) signedIn.classList.remove("hidden");
+  if (emailEl) emailEl.textContent = user.email || "";
+
+  try {
+    const { data, error } = await supabaseClient
+      .from("profiles")
+      .select("is_pro, license_key, app_state")
+      .eq("id", user.id)
+      .single();
+
+    if (!error && data) {
+      if (data.is_pro || isPro) {
+        isPro = true;
+        localStorage.setItem(PRO_STORAGE_KEY, "true");
+        if (data.license_key) localStorage.setItem(LICENSE_STORAGE_KEY, data.license_key);
+      }
+      if (data.app_state && Object.keys(data.app_state).length > 0) {
+        state = { ...defaultState(), ...state, ...data.app_state };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      }
+      syncProUI();
+      applyTheme(state.theme);
+      syncModeTabs();
+      renderTags();
+      renderTasks();
+      renderHabits();
+      renderStatsAndChart();
+      renderHeatmap();
+      renderCountdown();
+    }
+    await pushCloudState();
+  } catch (_) {}
 }
 
 function showToast(msg) {
@@ -193,12 +290,20 @@ function toggleTimer() {
 
 function logFocusMinutes(mins) {
   const t = todayIndex();
+  const key = todayIso();
+  const tag = state.activeTag || "Study";
   state.focusMinutesToday += mins;
   state.sessionsToday += 1;
   state.weeklyMinutes[t] = (state.weeklyMinutes[t] || 0) + mins;
+  state.dailyHistory = state.dailyHistory || {};
+  state.dailyHistory[key] = (state.dailyHistory[key] || 0) + mins;
+  state.subjectMinutes = state.subjectMinutes || {};
+  state.subjectMinutes[tag] = (state.subjectMinutes[tag] || 0) + mins;
   saveState();
   renderStatsAndChart();
-  showToast(`Logged +${mins} min focus session!`);
+  renderHeatmap();
+  renderSubjectBreakdown();
+  showToast(`Logged +${mins} min (${tag})!`);
 }
 
 btnStart.addEventListener("click", toggleTimer);
@@ -235,11 +340,9 @@ document.addEventListener("keydown", (e) => {
   toggleTimer();
 });
 
-/* Web Audio Ambient Sound Generator ($0, zero audio files) */
+/* Web Audio Ambient Sound Generator & Pro Mixer ($0, zero audio files) */
 let audioCtx = null;
-let noiseNode = null;
-let gainNode = null;
-let currentSound = "off";
+const activeSounds = new Map(); // type -> { src, gain }
 
 function ensureAudio() {
   if (!audioCtx) {
@@ -249,22 +352,33 @@ function ensureAudio() {
   if (audioCtx.state === "suspended") audioCtx.resume();
 }
 
-function stopAmbient() {
-  if (noiseNode) {
-    try { noiseNode.stop(); } catch (_) {}
-    noiseNode.disconnect();
-    noiseNode = null;
-  }
+function stopOneSound(type) {
+  const entry = activeSounds.get(type);
+  if (!entry) return;
+  try { entry.src.stop(); } catch (_) {}
+  entry.src.disconnect();
+  entry.gain.disconnect();
+  activeSounds.delete(type);
 }
 
-function playAmbient(type) {
-  stopAmbient();
-  currentSound = type;
+function stopAmbient() {
+  Array.from(activeSounds.keys()).forEach(stopOneSound);
+}
+
+function updateSoundStatus() {
   const status = document.getElementById("sound-status");
-  if (type === "off") {
-    status.textContent = "Off";
-    return;
-  }
+  const keys = Array.from(activeSounds.keys());
+  status.textContent = keys.length
+    ? keys.map((k) => k[0].toUpperCase() + k.slice(1)).join(" + ")
+    : "Off";
+  document.querySelectorAll(".sound-btn").forEach((btn) => {
+    const s = btn.dataset.sound;
+    btn.classList.toggle("active", s === "off" ? keys.length === 0 : activeSounds.has(s));
+  });
+}
+
+function startSoundLayer(type) {
+  if (activeSounds.has(type)) return;
   ensureAudio();
   const bufferSize = 2 * audioCtx.sampleRate;
   const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
@@ -281,7 +395,6 @@ function playAmbient(type) {
       data[i] *= 2.2;
     }
   } else {
-    // Soft rain (pink-ish filtered noise)
     let b0 = 0, b1 = 0, b2 = 0;
     for (let i = 0; i < bufferSize; i++) {
       const white = Math.random() * 2 - 1;
@@ -292,18 +405,34 @@ function playAmbient(type) {
     }
   }
 
-  noiseNode = audioCtx.createBufferSource();
-  noiseNode.buffer = buffer;
-  noiseNode.loop = true;
+  const src = audioCtx.createBufferSource();
+  src.buffer = buffer;
+  src.loop = true;
 
-  gainNode = audioCtx.createGain();
+  const gain = audioCtx.createGain();
   const vol = Number(document.getElementById("sound-volume").value) / 100;
-  gainNode.gain.value = vol * 0.35;
+  gain.gain.value = vol * 0.35;
 
-  noiseNode.connect(gainNode);
-  gainNode.connect(audioCtx.destination);
-  noiseNode.start();
-  status.textContent = type[0].toUpperCase() + type.slice(1);
+  src.connect(gain);
+  gain.connect(audioCtx.destination);
+  src.start();
+  activeSounds.set(type, { src, gain });
+}
+
+function playAmbient(type) {
+  if (type === "off") {
+    stopAmbient();
+    updateSoundStatus();
+    return;
+  }
+  if (!isPro) {
+    stopAmbient();
+    startSoundLayer(type);
+  } else {
+    if (activeSounds.has(type)) stopOneSound(type);
+    else startSoundLayer(type);
+  }
+  updateSoundStatus();
 }
 
 function playChime() {
@@ -326,19 +455,18 @@ document.querySelectorAll(".sound-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     const sound = btn.dataset.sound;
     if (!isPro && sound === "rain") {
-      openPricing("Soft Rain ambient sound is a Pro feature. Upgrade to unlock it!");
+      openPricing("Soft Rain & multi-sound Ambient Mixer are Pro features. Upgrade to unlock!");
       return;
     }
-    document.querySelectorAll(".sound-btn").forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
     playAmbient(sound);
   });
 });
 
 document.getElementById("sound-volume").addEventListener("input", (e) => {
-  if (gainNode && currentSound !== "off") {
-    gainNode.gain.value = (Number(e.target.value) / 100) * 0.35;
-  }
+  const level = (Number(e.target.value) / 100) * 0.35;
+  activeSounds.forEach((entry) => {
+    entry.gain.gain.value = level;
+  });
 });
 
 /* Tasks Logic */
@@ -564,6 +692,8 @@ const openSettings = () => {
   document.getElementById("set-short").value = state.shortMin;
   document.getElementById("set-long").value = state.longMin;
   document.getElementById("set-goal").value = state.dailyGoal;
+  document.getElementById("set-countdown-label").value = state.countdownLabel || "";
+  document.getElementById("set-countdown-date").value = state.countdownDate || "";
   settingsModal.classList.remove("hidden");
 };
 const closeSettings = () => settingsModal.classList.add("hidden");
@@ -581,12 +711,21 @@ document.getElementById("settings-form").addEventListener("submit", (e) => {
   state.shortMin = Math.max(1, Number(document.getElementById("set-short").value) || 5);
   state.longMin = Math.max(1, Number(document.getElementById("set-long").value) || 15);
   state.dailyGoal = Math.max(15, Number(document.getElementById("set-goal").value) || 120);
+  const cLabel = document.getElementById("set-countdown-label").value.trim();
+  const cDate = document.getElementById("set-countdown-date").value;
+  if ((cLabel || cDate) && !isPro) {
+    openPricing("Goal / Exam Countdown Pill is a Pro feature. Upgrade to unlock it!");
+  } else {
+    state.countdownLabel = cLabel;
+    state.countdownDate = cDate;
+  }
   stopTimer();
   totalSeconds = modeDuration(mode) * 60;
   remainingSeconds = totalSeconds;
   syncModeTabs();
   updateTimerUI();
   renderStatsAndChart();
+  renderCountdown();
   saveState();
   closeSettings();
   showToast("Settings saved!");
@@ -622,8 +761,12 @@ document.getElementById("btn-activate-key").addEventListener("click", () => {
   if (isValidLicenseKey(key)) {
     isPro = true;
     localStorage.setItem(PRO_STORAGE_KEY, "true");
+    localStorage.setItem(LICENSE_STORAGE_KEY, key.toUpperCase());
     syncProUI();
-    licenseFeedback.textContent = "Pro unlocked! Enjoy unlimited habits, tasks, themes & Rain sound.";
+    renderHeatmap();
+    renderCountdown();
+    if (currentUser && supabaseClient) pushCloudState();
+    licenseFeedback.textContent = "Pro unlocked! Enjoy unlimited habits, tasks, themes, Rain mixer & 30-day heatmap.";
     licenseFeedback.className = "license-feedback ok";
     showToast("FocusGrid Pro activated!");
     setTimeout(closePricing, 900);
@@ -774,11 +917,191 @@ document.getElementById("btn-download-png").addEventListener("click", () => {
   showToast("Streak card PNG downloaded!");
 });
 
+/* Subject / Project Tags */
+function allTags() {
+  const custom = Array.isArray(state.customTags) ? state.customTags : [];
+  return [...DEFAULT_TAGS, ...custom.filter((t) => !DEFAULT_TAGS.includes(t))];
+}
+
+function renderTags() {
+  const sel = document.getElementById("tag-select");
+  if (!sel) return;
+  const tags = allTags();
+  if (!tags.includes(state.activeTag)) state.activeTag = tags[0];
+  sel.innerHTML = tags.map((t) => `<option value="${t}">${t}</option>`).join("");
+  sel.value = state.activeTag;
+}
+
+document.getElementById("tag-select")?.addEventListener("change", (e) => {
+  state.activeTag = e.target.value;
+  saveState();
+});
+
+document.getElementById("btn-add-tag")?.addEventListener("click", () => {
+  if (!isPro) {
+    openPricing("Unlimited custom subject tags are a Pro feature. Upgrade to unlock!");
+    return;
+  }
+  const name = prompt("Enter a new subject or project tag:");
+  const clean = (name || "").trim();
+  if (!clean) return;
+  state.customTags = state.customTags || [];
+  if (!allTags().includes(clean)) {
+    state.customTags.push(clean);
+  }
+  state.activeTag = clean;
+  saveState();
+  renderTags();
+  renderSubjectBreakdown();
+  showToast(`Added tag "${clean}"`);
+});
+
+function renderSubjectBreakdown() {
+  const wrap = document.getElementById("subject-breakdown-list");
+  if (!wrap) return;
+  const map = state.subjectMinutes || {};
+  const entries = Object.entries(map).filter(([, v]) => v > 0);
+  if (!entries.length) {
+    wrap.innerHTML = `<span class="muted-text">Log a focus session to see your subject breakdown.</span>`;
+    return;
+  }
+  wrap.innerHTML = entries
+    .sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => `<span class="subject-chip"><strong>${k}</strong> <span>${v}m</span></span>`)
+    .join("");
+}
+
+/* 30-Day Consistency Heatmap (Pro) */
+function renderHeatmap() {
+  const wrap = document.getElementById("heatmap-wrap");
+  const grid = document.getElementById("heatmap-grid");
+  const overlay = document.getElementById("heatmap-overlay");
+  const summary = document.getElementById("heatmap-summary");
+  if (!wrap || !grid || !overlay) return;
+
+  wrap.classList.toggle("locked", !isPro);
+  overlay.classList.toggle("hidden", isPro);
+
+  const history = state.dailyHistory || {};
+  grid.innerHTML = "";
+  let total30 = 0;
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const key = d.toISOString().slice(0, 10);
+    const mins = history[key] || 0;
+    total30 += mins;
+    let lvl = 0;
+    if (mins >= 100) lvl = 4;
+    else if (mins >= 60) lvl = 3;
+    else if (mins >= 30) lvl = 2;
+    else if (mins > 0) lvl = 1;
+
+    const cell = document.createElement("div");
+    cell.className = `heatmap-cell${lvl ? ` lvl-${lvl}` : ""}`;
+    cell.title = `${key}: ${mins} min`;
+    grid.appendChild(cell);
+  }
+  if (summary) summary.textContent = isPro ? `${total30} min in last 30 days` : "Pro Feature";
+}
+
+document.getElementById("btn-unlock-heatmap")?.addEventListener("click", () => {
+  openPricing("Unlock the 30-Day Consistency Heatmap and track your long-term focus with Pro!");
+});
+
+/* Goal / Exam Countdown Pill (Pro) */
+function renderCountdown() {
+  const pill = document.getElementById("countdown-pill");
+  const lbl = document.getElementById("countdown-label");
+  const daysEl = document.getElementById("countdown-days");
+  if (!pill || !lbl || !daysEl) return;
+
+  if (!isPro || !state.countdownDate) {
+    pill.classList.add("hidden");
+    return;
+  }
+  const target = new Date(state.countdownDate + "T00:00:00");
+  const now = new Date();
+  now.setHours(0, 0, 0, 0);
+  const diff = Math.ceil((target - now) / (1000 * 60 * 60 * 24));
+  lbl.textContent = state.countdownLabel || "Goal";
+  daysEl.textContent = diff >= 0 ? `${diff}d left` : "Reached!";
+  pill.classList.remove("hidden");
+}
+
+/* Cloud Sync Modal & Supabase Auth */
+const syncModal = document.getElementById("sync-modal");
+const openSync = () => syncModal.classList.remove("hidden");
+const closeSync = () => syncModal.classList.add("hidden");
+
+document.getElementById("btn-cloud-sync")?.addEventListener("click", openSync);
+document.getElementById("btn-close-sync")?.addEventListener("click", closeSync);
+document.getElementById("btn-open-sync-from-pricing")?.addEventListener("click", () => {
+  closePricing();
+  openSync();
+});
+syncModal?.addEventListener("click", (e) => {
+  if (e.target === syncModal) closeSync();
+});
+
+document.getElementById("sync-email-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const feedback = document.getElementById("sync-feedback");
+  const email = document.getElementById("sync-email").value.trim();
+  if (!supabaseClient) {
+    feedback.textContent = "Supabase client not loaded. Check your internet connection.";
+    feedback.className = "license-feedback err";
+    return;
+  }
+  feedback.textContent = "Sending magic link…";
+  feedback.className = "license-feedback";
+  const { error } = await supabaseClient.auth.signInWithOtp({
+    email,
+    options: { emailRedirectTo: window.location.href },
+  });
+  if (error) {
+    feedback.textContent = error.message;
+    feedback.className = "license-feedback err";
+  } else {
+    feedback.textContent = "Check your inbox for the sign-in magic link!";
+    feedback.className = "license-feedback ok";
+  }
+});
+
+document.getElementById("btn-sync-now")?.addEventListener("click", async () => {
+  await pushCloudState();
+  showToast("Cloud sync complete!");
+});
+
+document.getElementById("btn-sign-out")?.addEventListener("click", async () => {
+  if (supabaseClient) await supabaseClient.auth.signOut();
+  currentUser = null;
+  document.getElementById("sync-signed-in").classList.add("hidden");
+  document.getElementById("sync-signed-out").classList.remove("hidden");
+  document.getElementById("btn-cloud-sync").textContent = "Cloud Sync";
+  document.getElementById("sync-status").classList.add("hidden");
+  closeSync();
+  showToast("Signed out — local mode active");
+});
+
+if (supabaseClient) {
+  supabaseClient.auth.getSession().then(({ data }) => {
+    if (data?.session?.user) pullCloudProfile(data.session.user);
+  });
+  supabaseClient.auth.onAuthStateChange((event, session) => {
+    if (event === "SIGNED_IN" && session?.user) pullCloudProfile(session.user);
+  });
+}
+
 /* Init */
 syncProUI();
 applyTheme(state.theme);
 syncModeTabs();
 updateTimerUI();
+renderTags();
 renderTasks();
 renderHabits();
 renderStatsAndChart();
+renderHeatmap();
+renderSubjectBreakdown();
+renderCountdown();

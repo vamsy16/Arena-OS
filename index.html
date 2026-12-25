@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FocusGrid — Study &amp; Focus Streak Studio</title>
   <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
   <header class="topbar no-print">
@@ -36,9 +37,15 @@
         <span class="stat-label">Best Streak</span>
         <strong id="stat-streak">0d</strong>
       </div>
+      <div class="stat-pill countdown-pill hidden" id="countdown-pill">
+        <span class="stat-label" id="countdown-label">Goal</span>
+        <strong id="countdown-days">0d left</strong>
+      </div>
     </div>
 
     <div class="topbar-actions">
+      <span id="sync-status" class="sync-status hidden">Synced ✓</span>
+      <button id="btn-cloud-sync" class="btn btn-secondary">Cloud Sync</button>
       <select id="theme-select" class="theme-select" title="Choose theme">
         <option value="light">☀ Light</option>
         <option value="midnight">🌙 Midnight</option>
@@ -58,6 +65,11 @@
       <div class="card-header">
         <h2>Focus Timer</h2>
         <span class="badge" id="timer-status-badge">Ready</span>
+      </div>
+
+      <div class="tag-row">
+        <select id="tag-select" class="tag-select" title="Focus subject tag"></select>
+        <button id="btn-add-tag" class="btn btn-xs btn-secondary" title="Add custom tag (Pro)">+ Tag</button>
       </div>
 
       <div class="mode-tabs">
@@ -187,6 +199,27 @@
         </table>
       </div>
     </section>
+
+    <!-- Full Width: 30-Day Consistency Heatmap (Pro) -->
+    <section class="card heatmap-card">
+      <div class="card-header">
+        <div>
+          <h2>30-Day Consistency Heatmap <span class="pro-mini-badge">PRO</span></h2>
+          <p class="muted-text">Daily focus intensity over the last 30 days.</p>
+        </div>
+        <span class="muted-text" id="heatmap-summary">Last 30 days</span>
+      </div>
+      <div class="heatmap-wrap" id="heatmap-wrap">
+        <div id="heatmap-grid" class="heatmap-grid"></div>
+        <div id="heatmap-overlay" class="heatmap-overlay">
+          <button id="btn-unlock-heatmap" class="btn btn-primary">Unlock 30-Day Heatmap with Pro</button>
+        </div>
+      </div>
+      <div id="subject-breakdown" class="subject-breakdown">
+        <h3>Focus Breakdown by Subject</h3>
+        <div id="subject-breakdown-list" class="subject-breakdown-list"></div>
+      </div>
+    </section>
   </main>
 
   <!-- SEO & Conversion Footer -->
@@ -280,6 +313,15 @@
           <label for="set-goal">Daily Focus Goal (minutes)</label>
           <input id="set-goal" type="number" min="15" max="960" required />
         </div>
+        <div class="form-divider"></div>
+        <div class="form-group">
+          <label for="set-countdown-label">Goal / Exam Countdown Label <span class="pro-mini-badge">PRO</span></label>
+          <input id="set-countdown-label" type="text" placeholder="e.g. Final Exam or Launch" />
+        </div>
+        <div class="form-group">
+          <label for="set-countdown-date">Target Date <span class="pro-mini-badge">PRO</span></label>
+          <input id="set-countdown-date" type="date" />
+        </div>
         <div class="settings-actions">
           <button type="button" id="btn-cancel-settings" class="btn btn-secondary">Cancel</button>
           <button type="submit" class="btn btn-primary">Save Settings</button>
@@ -331,6 +373,38 @@
           <button id="btn-activate-key" class="btn btn-primary">Activate</button>
         </div>
         <p id="license-feedback" class="license-feedback"></p>
+        <button id="btn-open-sync-from-pricing" class="btn btn-ghost btn-xs" style="margin-top:8px;">Sign in to sync Pro across devices →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cloud Sync / Auth Modal -->
+  <div id="sync-modal" class="modal hidden no-print">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h2>Cloud Sync</h2>
+        <button id="btn-close-sync" class="btn btn-ghost">✕</button>
+      </div>
+      <div id="sync-signed-out">
+        <p class="muted-text" style="margin-bottom:12px;">
+          Sign in with an Email Magic Link to back up your tasks, habits, focus history, and Pro status across devices. Free mode always works without signing in.
+        </p>
+        <form id="sync-email-form" class="settings-form">
+          <div class="form-group">
+            <label for="sync-email">Email Address</label>
+            <input id="sync-email" type="email" placeholder="you@example.com" required />
+          </div>
+          <button type="submit" class="btn btn-primary">Send Magic Link</button>
+        </form>
+        <p id="sync-feedback" class="license-feedback"></p>
+      </div>
+      <div id="sync-signed-in" class="hidden">
+        <p class="muted-text" style="margin-bottom:10px;">Signed in as <strong id="sync-user-email"></strong></p>
+        <p class="sync-note" id="sync-last-time">Your data auto-syncs to Supabase cloud.</p>
+        <div class="settings-actions" style="margin-top:16px;">
+          <button id="btn-sync-now" class="btn btn-secondary">Sync Now</button>
+          <button id="btn-sign-out" class="btn btn-ghost">Sign Out</button>
+        </div>
       </div>
     </div>
   </div>
