@@ -586,6 +586,7 @@ kbd {
 
 .chart-bar {
   width: 100%;
+  min-height: 6px;
   background: linear-gradient(180deg, var(--accent-2), var(--primary));
   border-radius: 8px 8px 0 0;
   transition: height 0.3s ease;
@@ -1004,15 +1005,19 @@ kbd {
 
 /* SEO & Conversion Footer */
 .seo-footer {
-  border-top: 1px solid var(--border);
-  background: var(--surface);
-  margin-top: 12px;
-  padding: 40px 24px 28px;
+  background: transparent;
+  margin-top: 4px;
+  padding: 0 24px 36px;
 }
 
 .seo-inner {
   max-width: 1232px;
   margin: 0 auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 28px 32px;
+  box-shadow: var(--shadow);
 }
 
 .seo-intro {
