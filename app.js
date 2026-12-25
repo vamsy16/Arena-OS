@@ -42,6 +42,12 @@ function syncProUI() {
     headerBadge.hidden = !isPro;
     headerBadge.style.display = isPro ? "inline-flex" : "none";
   }
+  const countdownPill = document.getElementById("countdown-pill");
+  if (countdownPill && !isPro) {
+    countdownPill.classList.add("hidden");
+    countdownPill.hidden = true;
+    countdownPill.style.display = "none";
+  }
   if (rainLock) rainLock.classList.toggle("hidden", isPro);
   if (optMatcha) optMatcha.textContent = isPro ? "🍵 Matcha" : "🍵 Matcha (PRO)";
   if (optSunset) optSunset.textContent = isPro ? "🌅 Sunset" : "🌅 Sunset (PRO)";
@@ -172,9 +178,30 @@ async function pullCloudProfile(user) {
         localStorage.setItem(PRO_STORAGE_KEY, "true");
         if (data.license_key) localStorage.setItem(LICENSE_STORAGE_KEY, data.license_key);
       }
-      if (data.app_state && Object.keys(data.app_state).length > 0) {
-        state = { ...defaultState(), ...state, ...data.app_state };
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      if (data.app_state && typeof data.app_state === "object" && Object.keys(data.app_state).length > 0) {
+        const remote = data.app_state;
+        const hasTasks = Array.isArray(remote.tasks) && remote.tasks.length > 0;
+        const hasHabits = Array.isArray(remote.habits) && remote.habits.length > 0;
+        const hasMinutes =
+          (Array.isArray(remote.weeklyMinutes) && remote.weeklyMinutes.some((m) => Number(m) > 0)) ||
+          Number(remote.focusMinutesToday) > 0;
+        if (hasTasks || hasHabits || hasMinutes) {
+          const base = defaultState();
+          state = {
+            ...base,
+            ...state,
+            ...remote,
+            tasks: hasTasks ? remote.tasks : state.tasks?.length ? state.tasks : base.tasks,
+            habits: hasHabits ? remote.habits : state.habits?.length ? state.habits : base.habits,
+            weeklyMinutes:
+              Array.isArray(remote.weeklyMinutes) && remote.weeklyMinutes.length === 7
+                ? remote.weeklyMinutes
+                : state.weeklyMinutes?.length === 7
+                ? state.weeklyMinutes
+                : base.weeklyMinutes,
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        }
       }
       syncProUI();
       applyTheme(state.theme);
@@ -1018,6 +1045,8 @@ function renderCountdown() {
 
   if (!isPro || !state.countdownDate) {
     pill.classList.add("hidden");
+    pill.hidden = true;
+    pill.style.display = "none";
     return;
   }
   const target = new Date(state.countdownDate + "T00:00:00");
@@ -1027,6 +1056,8 @@ function renderCountdown() {
   lbl.textContent = state.countdownLabel || "Goal";
   daysEl.textContent = diff >= 0 ? `${diff}d left` : "Reached!";
   pill.classList.remove("hidden");
+  pill.hidden = false;
+  pill.style.display = "flex";
 }
 
 /* Cloud Sync Modal & Supabase Auth */
