@@ -27,7 +27,7 @@ function isValidLicenseKey(rawKey) {
   const key = String(rawKey || "").trim().toUpperCase();
   if (!key) return false;
   if (VALID_KEYS.includes(key)) return true;
-  return /^FG-PRO-2026-[A-Z0-9]{4}$/.test(key);
+  return /^FG-PRO-2026-[A-Z0-9]{4,}$/.test(key);
 }
 
 function syncProUI() {
@@ -1122,6 +1122,23 @@ document.getElementById("sync-email-form")?.addEventListener("submit", async (e)
   } else {
     feedback.textContent = "Check your inbox for the sign-in magic link!";
     feedback.className = "license-feedback ok";
+  }
+});
+
+document.getElementById("btn-google-signin")?.addEventListener("click", async () => {
+  const feedback = document.getElementById("sync-feedback");
+  if (!supabaseClient) {
+    feedback.textContent = "Supabase client not loaded. Check your internet connection.";
+    feedback.className = "license-feedback err";
+    return;
+  }
+  const { error } = await supabaseClient.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: window.location.origin + window.location.pathname },
+  });
+  if (error) {
+    feedback.textContent = error.message;
+    feedback.className = "license-feedback err";
   }
 });
 
