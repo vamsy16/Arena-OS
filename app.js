@@ -121,10 +121,11 @@ function loadState() {
 }
 
 function saveState() {
+  state.updatedAt = new Date().toISOString();
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   if (currentUser && supabaseClient) {
     clearTimeout(syncTimer);
-    syncTimer = setTimeout(() => pushCloudState(), 900);
+    syncTimer = setTimeout(() => pushCloudState(), 800);
   }
 }
 
@@ -133,22 +134,27 @@ async function pushCloudState() {
   const syncEl = document.getElementById("sync-status");
   try {
     if (syncEl) {
-      syncEl.textContent = "Syncing…";
+      syncEl.textContent = "Syncing...";
       syncEl.classList.remove("hidden");
     }
+    const nowIso = new Date().toISOString();
+    state.updatedAt = nowIso;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     const { error } = await supabaseClient.from("profiles").upsert({
       id: currentUser.id,
       email: currentUser.email,
       is_pro: isPro,
       license_key: localStorage.getItem(LICENSE_STORAGE_KEY) || null,
       app_state: state,
-      updated_at: new Date().toISOString(),
+      updated_at: nowIso,
     });
     if (!error && syncEl) {
       syncEl.textContent = "Synced ✓";
       syncEl.classList.remove("hidden");
       const lastEl = document.getElementById("sync-last-time");
       if (lastEl) lastEl.textContent = `Last synced at ${new Date().toLocaleTimeString()}`;
+    } else if (error && syncEl) {
+      syncEl.textContent = "Sync failed";
     }
   } catch (_) {}
 }
@@ -168,7 +174,7 @@ async function pullCloudProfile(user) {
   try {
     const { data, error } = await supabaseClient
       .from("profiles")
-      .select("is_pro, license_key, app_state")
+      .select("is_pro, license_key, app_state, updated_at")
       .eq("id", user.id)
       .single();
 
@@ -178,31 +184,39 @@ async function pullCloudProfile(user) {
         localStorage.setItem(PRO_STORAGE_KEY, "true");
         if (data.license_key) localStorage.setItem(LICENSE_STORAGE_KEY, data.license_key);
       }
-      if (data.app_state && typeof data.app_state === "object" && Object.keys(data.app_state).length > 0) {
-        const remote = data.app_state;
-        const hasTasks = Array.isArray(remote.tasks) && remote.tasks.length > 0;
-        const hasHabits = Array.isArray(remote.habits) && remote.habits.length > 0;
-        const hasMinutes =
-          (Array.isArray(remote.weeklyMinutes) && remote.weeklyMinutes.some((m) => Number(m) > 0)) ||
-          Number(remote.focusMinutesToday) > 0;
-        if (hasTasks || hasHabits || hasMinutes) {
-          const base = defaultState();
-          state = {
-            ...base,
-            ...state,
-            ...remote,
-            tasks: hasTasks ? remote.tasks : state.tasks?.length ? state.tasks : base.tasks,
-            habits: hasHabits ? remote.habits : state.habits?.length ? state.habits : base.habits,
-            weeklyMinutes:
-              Array.isArray(remote.weeklyMinutes) && remote.weeklyMinutes.length === 7
-                ? remote.weeklyMinutes
-                : state.weeklyMinutes?.length === 7
-                ? state.weeklyMinutes
-                : base.weeklyMinutes,
-          };
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        }
+
+      const remote = data.app_state;
+      const remoteHasObj = remote && typeof remote === "object" && Object.keys(remote).length > 0;
+      const hasTasks = remoteHasObj && Array.isArray(remote.tasks) && remote.tasks.length > 0;
+      const hasHabits = remoteHasObj && Array.isArray(remote.habits) && remote.habits.length > 0;
+      const hasMinutes =
+        remoteHasObj &&
+        ((Array.isArray(remote.weeklyMinutes) && remote.weeklyMinutes.some((m) => Number(m) > 0)) ||
+          Number(remote.focusMinutesToday) > 0);
+      const remoteHasData = hasTasks || hasHabits || hasMinutes;
+
+      const remoteMs = Date.parse(data.updated_at || (remote && remote.updatedAt) || "") || 0;
+      const localMs = Date.parse(state.updatedAt || "") || 0;
+
+      if (remoteHasData && remoteMs > localMs) {
+        const base = defaultState();
+        state = {
+          ...base,
+          ...state,
+          ...remote,
+          tasks: hasTasks ? remote.tasks : state.tasks?.length ? state.tasks : base.tasks,
+          habits: hasHabits ? remote.habits : state.habits?.length ? state.habits : base.habits,
+          weeklyMinutes:
+            Array.isArray(remote.weeklyMinutes) && remote.weeklyMinutes.length === 7
+              ? remote.weeklyMinutes
+              : state.weeklyMinutes?.length === 7
+              ? state.weeklyMinutes
+              : base.weeklyMinutes,
+          updatedAt: data.updated_at || remote.updatedAt || new Date().toISOString(),
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       }
+
       syncProUI();
       applyTheme(state.theme);
       syncModeTabs();
@@ -211,7 +225,19 @@ async function pullCloudProfile(user) {
       renderHabits();
       renderStatsAndChart();
       renderHeatmap();
+      renderSubjectBreakdown();
       renderCountdown();
+
+      if (!remoteHasData || localMs >= remoteMs || (isPro && !data.is_pro)) {
+        await pushCloudState();
+      } else {
+        const syncEl = document.getElementById("sync-status");
+        if (syncEl) {
+          syncEl.textContent = "Synced ✓";
+          syncEl.classList.remove("hidden");
+        }
+      }
+      return;
     }
     await pushCloudState();
   } catch (_) {}
