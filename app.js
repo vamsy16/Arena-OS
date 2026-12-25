@@ -1057,7 +1057,7 @@ document.getElementById("sync-email-form")?.addEventListener("submit", async (e)
   feedback.className = "license-feedback";
   const { error } = await supabaseClient.auth.signInWithOtp({
     email,
-    options: { emailRedirectTo: window.location.href },
+    options: { emailRedirectTo: window.location.origin + window.location.pathname },
   });
   if (error) {
     feedback.textContent = error.message;
@@ -1092,6 +1092,32 @@ if (supabaseClient) {
     if (event === "SIGNED_IN" && session?.user) pullCloudProfile(session.user);
   });
 }
+
+/* Catch Auth Errors in URL Hash (e.g., expired magic link) */
+(function handleAuthUrlError() {
+  const hash = window.location.hash;
+  if (!hash || !hash.includes("error=")) return;
+  const params = new URLSearchParams(hash.replace(/^#/, ""));
+  const errCode = params.get("error_code") || params.get("error") || "";
+  const rawDesc = params.get("error_description") || "";
+  const friendly =
+    errCode === "otp_expired" || rawDesc.toLowerCase().includes("expired")
+      ? "That magic link has expired or was already used. Please request a fresh login link."
+      : rawDesc
+      ? decodeURIComponent(rawDesc.replace(/\+/g, " "))
+      : "Sign-in link was invalid. Please request a fresh login link.";
+
+  const feedback = document.getElementById("sync-feedback");
+  if (feedback) {
+    feedback.textContent = friendly;
+    feedback.className = "license-feedback err";
+  }
+  openSync();
+  showToast("Login link expired — please request a new one.");
+  if (window.history && window.history.replaceState) {
+    window.history.replaceState(null, "", window.location.origin + window.location.pathname + window.location.search);
+  }
+})();
 
 /* Init */
 syncProUI();
