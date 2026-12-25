@@ -11,7 +11,10 @@
     <div class="brand">
       <div class="logo-mark">F</div>
       <div>
-        <div class="brand-name">FocusGrid</div>
+        <div class="brand-name-row">
+          <div class="brand-name">FocusGrid</div>
+          <span id="pro-header-badge" class="pro-header-badge hidden">PRO</span>
+        </div>
         <div class="brand-tag">Study &amp; Focus Streak Studio</div>
       </div>
     </div>
@@ -39,9 +42,10 @@
       <select id="theme-select" class="theme-select" title="Choose theme">
         <option value="light">☀ Light</option>
         <option value="midnight">🌙 Midnight</option>
-        <option value="matcha">🍵 Matcha</option>
-        <option value="sunset">🌅 Sunset</option>
+        <option value="matcha" id="opt-matcha">🍵 Matcha (PRO)</option>
+        <option value="sunset" id="opt-sunset">🌅 Sunset (PRO)</option>
       </select>
+      <button id="btn-share-streak" class="btn btn-secondary">Share Streak</button>
       <button id="btn-export-report" class="btn btn-secondary">Export Report</button>
       <button id="btn-settings" class="btn btn-secondary">Settings</button>
       <button id="btn-pricing" class="btn btn-upgrade">Upgrade to Pro</button>
@@ -88,7 +92,7 @@
         </div>
         <div class="sound-buttons">
           <button class="sound-btn active" data-sound="off">Off</button>
-          <button class="sound-btn" data-sound="rain">Rain</button>
+          <button class="sound-btn" data-sound="rain" id="btn-sound-rain">Rain <span class="lock-tag" id="rain-lock">PRO</span></button>
           <button class="sound-btn" data-sound="brown">Brown</button>
           <button class="sound-btn" data-sound="white">White</button>
         </div>
@@ -185,6 +189,73 @@
     </section>
   </main>
 
+  <!-- SEO & Conversion Footer -->
+  <footer class="seo-footer no-print">
+    <div class="seo-inner">
+      <div class="seo-intro">
+        <h2>FocusGrid — Free Pomodoro Timer, Ambient Sound &amp; Habit Streak Tracker</h2>
+        <p>
+          Stay deeply focused without logins, distractions, or bloated apps. FocusGrid runs 100% in your browser
+          with automatic saving so students, exam preppers, and solo builders can get more done every day.
+        </p>
+      </div>
+
+      <div class="seo-features">
+        <div class="seo-card">
+          <h3>Customizable Pomodoro Timer</h3>
+          <p>Switch between deep focus, short breaks, and long breaks with a visual progress ring, keyboard shortcut, and completion chime.</p>
+        </div>
+        <div class="seo-card">
+          <h3>Zero-File Ambient Noise Generator</h3>
+          <p>Stream soft Rain, deep Brown noise, or White noise synthesized directly in your browser using the Web Audio API—no downloads or buffering.</p>
+        </div>
+        <div class="seo-card">
+          <h3>Habit Streak &amp; Weekly Chart</h3>
+          <p>Build unstoppable study streaks with a 7-day habit grid, daily goal progress bar, and shareable PNG streak cards for social media.</p>
+        </div>
+      </div>
+
+      <div class="seo-faq">
+        <h3>Frequently Asked Questions</h3>
+        <div class="faq-grid">
+          <details>
+            <summary>Is FocusGrid free to use?</summary>
+            <p>Yes! The free plan includes the Pomodoro timer, Light &amp; Midnight themes, Brown &amp; White noise, up to 3 habits, and 5 active tasks with no account required.</p>
+          </details>
+          <details>
+            <summary>Where is my data saved?</summary>
+            <p>Everything is saved privately in your browser's localStorage. You can also export a weekly PDF report or download a JSON backup anytime.</p>
+          </details>
+          <details>
+            <summary>How do I unlock FocusGrid Pro?</summary>
+            <p>Click <strong>Upgrade to Pro</strong>, choose Monthly or Lifetime Deal, and enter your license key (e.g. <code>FG-PRO-2026-XXXX</code>) inside the modal to unlock instantly.</p>
+          </details>
+        </div>
+      </div>
+
+      <div class="seo-bottom">
+        <span>© 2026 FocusGrid · Built to run fast &amp; private in your browser</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Share Streak Modal -->
+  <div id="share-modal" class="modal hidden no-print">
+    <div class="modal-card modal-share">
+      <div class="modal-header">
+        <h2>Share My Streak</h2>
+        <button id="btn-close-share" class="btn btn-ghost">✕</button>
+      </div>
+      <div class="share-canvas-wrap">
+        <canvas id="share-canvas" width="1080" height="608"></canvas>
+      </div>
+      <div class="share-actions">
+        <button id="btn-cancel-share" class="btn btn-secondary">Close</button>
+        <button id="btn-download-png" class="btn btn-primary">Download PNG</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Settings Modal -->
   <div id="settings-modal" class="modal hidden no-print">
     <div class="modal-card modal-sm">
@@ -221,33 +292,45 @@
   <div id="pricing-modal" class="modal hidden no-print">
     <div class="modal-card">
       <div class="modal-header">
-        <h2>FocusGrid Plans</h2>
+        <h2>Upgrade to FocusGrid Pro</h2>
         <button id="btn-close-modal" class="btn btn-ghost">✕</button>
       </div>
+      <div id="upgrade-reason" class="upgrade-reason hidden"></div>
       <div class="pricing-grid">
         <div class="plan-card">
-          <div class="plan-name">Free</div>
-          <div class="plan-price">$0<span>/mo</span></div>
+          <div class="plan-name">Monthly Pro</div>
+          <div class="plan-price">₹199<span>/mo</span></div>
+          <div class="plan-subprice">or $5/mo global</div>
           <ul>
-            <li>Pomodoro timer + ambient sounds</li>
-            <li>4 aesthetic themes</li>
-            <li>Tasks, habit streaks &amp; weekly chart</li>
-            <li>Local browser storage ($0 infra)</li>
+            <li>Unlimited habits &amp; active tasks</li>
+            <li>Matcha &amp; Sunset aesthetic themes</li>
+            <li>Soft Rain ambient focus sound</li>
+            <li>Cancel anytime</li>
           </ul>
-          <button class="btn btn-secondary" style="width:100%;" id="btn-stay-free">Current Plan</button>
+          <a id="btn-buy-monthly" class="btn btn-secondary btn-link" href="#" target="_blank" rel="noopener">Choose Monthly</a>
         </div>
         <div class="plan-card featured">
-          <div class="plan-badge">Popular</div>
-          <div class="plan-name">Pro</div>
-          <div class="plan-price">$5<span>/mo</span></div>
+          <div class="plan-badge">Best Value</div>
+          <div class="plan-name">Lifetime Deal</div>
+          <div class="plan-price">₹799<span> once</span></div>
+          <div class="plan-subprice">or $19 one-time global</div>
           <ul>
-            <li>Unlimited habits &amp; history</li>
-            <li>Cloud sync across devices</li>
-            <li>Custom background wallpapers</li>
-            <li>Priority updates &amp; Discord access</li>
+            <li>Everything in Monthly Pro forever</li>
+            <li>Unlimited habits &amp; active tasks</li>
+            <li>All future themes &amp; soundscapes</li>
+            <li>No recurring fees ever</li>
           </ul>
-          <button class="btn btn-primary" style="width:100%;" id="btn-buy-pro">Connect Payment Link</button>
+          <a id="btn-buy-pro" class="btn btn-primary btn-link" href="#" target="_blank" rel="noopener">Get Lifetime Pro</a>
         </div>
+      </div>
+
+      <div class="license-box">
+        <label for="license-input">Already paid? Enter License Key</label>
+        <div class="license-row">
+          <input id="license-input" type="text" placeholder="FG-PRO-2026-XXXX" autocomplete="off" />
+          <button id="btn-activate-key" class="btn btn-primary">Activate</button>
+        </div>
+        <p id="license-feedback" class="license-feedback"></p>
       </div>
     </div>
   </div>

@@ -1,7 +1,41 @@
 const STORAGE_KEY = "focusgrid_state_v2";
+const PRO_STORAGE_KEY = "focusgrid_pro";
+const PAYMENT_LINK_URL = "https://rzp.io/l/focusgrid-pro"; // Replace with your live Razorpay / Gumroad / Lemon Squeezy link
+const VALID_KEYS = ["FG-PRO-2026-DEMO", "FG-PRO-2026-BETA", "FOCUS-PRO-2026"];
+const FREE_HABIT_LIMIT = 3;
+const FREE_ACTIVE_TASK_LIMIT = 5;
+const PRO_THEMES = new Set(["matcha", "sunset"]);
 const RING_CIRCUMFERENCE = 2 * Math.PI * 96;
 const DAY_KEYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const todayIndex = () => (new Date().getDay() + 6) % 7;
+
+let isPro = localStorage.getItem(PRO_STORAGE_KEY) === "true";
+
+function isValidLicenseKey(rawKey) {
+  const key = String(rawKey || "").trim().toUpperCase();
+  if (!key) return false;
+  if (VALID_KEYS.includes(key)) return true;
+  return /^FG-PRO-2026-[A-Z0-9]{4}$/.test(key);
+}
+
+function syncProUI() {
+  const headerBadge = document.getElementById("pro-header-badge");
+  const rainLock = document.getElementById("rain-lock");
+  const optMatcha = document.getElementById("opt-matcha");
+  const optSunset = document.getElementById("opt-sunset");
+  const btnPricing = document.getElementById("btn-pricing");
+
+  if (headerBadge) headerBadge.classList.toggle("hidden", !isPro);
+  if (rainLock) rainLock.classList.toggle("hidden", isPro);
+  if (optMatcha) optMatcha.textContent = isPro ? "🍵 Matcha" : "🍵 Matcha (PRO)";
+  if (optSunset) optSunset.textContent = isPro ? "🌅 Sunset" : "🌅 Sunset (PRO)";
+  if (btnPricing) btnPricing.textContent = isPro ? "PRO Active" : "Upgrade to Pro";
+
+  const buyMonthly = document.getElementById("btn-buy-monthly");
+  const buyPro = document.getElementById("btn-buy-pro");
+  if (buyMonthly) buyMonthly.href = PAYMENT_LINK_URL;
+  if (buyPro) buyPro.href = PAYMENT_LINK_URL;
+}
 
 function defaultState() {
   const t = todayIndex();
@@ -59,7 +93,13 @@ function applyTheme(theme) {
   themeSelect.value = theme;
 }
 themeSelect.addEventListener("change", () => {
-  state.theme = themeSelect.value;
+  const chosen = themeSelect.value;
+  if (!isPro && PRO_THEMES.has(chosen)) {
+    themeSelect.value = state.theme;
+    openPricing("Matcha & Sunset themes are Pro features. Upgrade or enter your license key to unlock!");
+    return;
+  }
+  state.theme = chosen;
   applyTheme(state.theme);
   saveState();
 });
@@ -269,9 +309,14 @@ function playChime() {
 
 document.querySelectorAll(".sound-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
+    const sound = btn.dataset.sound;
+    if (!isPro && sound === "rain") {
+      openPricing("Soft Rain ambient sound is a Pro feature. Upgrade to unlock it!");
+      return;
+    }
     document.querySelectorAll(".sound-btn").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
-    playAmbient(btn.dataset.sound);
+    playAmbient(sound);
   });
 });
 
@@ -334,6 +379,11 @@ document.getElementById("task-form").addEventListener("submit", (e) => {
   const input = document.getElementById("task-input");
   const text = input.value.trim();
   if (!text) return;
+  const activeCount = state.tasks.filter((t) => !t.done).length;
+  if (!isPro && activeCount >= FREE_ACTIVE_TASK_LIMIT) {
+    openPricing(`Free plan allows up to ${FREE_ACTIVE_TASK_LIMIT} active tasks. Upgrade to Pro for unlimited tasks!`);
+    return;
+  }
   state.tasks.unshift({ id: crypto.randomUUID(), text, done: false });
   input.value = "";
   saveState();
@@ -433,6 +483,10 @@ document.getElementById("habit-form").addEventListener("submit", (e) => {
   const input = document.getElementById("habit-input");
   const name = input.value.trim();
   if (!name) return;
+  if (!isPro && state.habits.length >= FREE_HABIT_LIMIT) {
+    openPricing(`Free plan allows up to ${FREE_HABIT_LIMIT} habits. Upgrade to Pro for unlimited habits!`);
+    return;
+  }
   state.habits.push({
     id: crypto.randomUUID(),
     name,
@@ -523,22 +577,190 @@ document.getElementById("settings-form").addEventListener("submit", (e) => {
   showToast("Settings saved!");
 });
 
-/* Pricing Modal */
+/* Pricing Modal & License Activation */
 const pricingModal = document.getElementById("pricing-modal");
-const openPricing = () => pricingModal.classList.remove("hidden");
+const upgradeReasonEl = document.getElementById("upgrade-reason");
+const licenseInput = document.getElementById("license-input");
+const licenseFeedback = document.getElementById("license-feedback");
+
+const openPricing = (reason = "") => {
+  if (reason) {
+    upgradeReasonEl.textContent = reason;
+    upgradeReasonEl.classList.remove("hidden");
+  } else {
+    upgradeReasonEl.classList.add("hidden");
+  }
+  licenseFeedback.textContent = "";
+  licenseFeedback.className = "license-feedback";
+  pricingModal.classList.remove("hidden");
+};
 const closePricing = () => pricingModal.classList.add("hidden");
 
-document.getElementById("btn-pricing").addEventListener("click", openPricing);
+document.getElementById("btn-pricing").addEventListener("click", () => openPricing());
 document.getElementById("btn-close-modal").addEventListener("click", closePricing);
-document.getElementById("btn-stay-free").addEventListener("click", closePricing);
 pricingModal.addEventListener("click", (e) => {
   if (e.target === pricingModal) closePricing();
 });
-document.getElementById("btn-buy-pro").addEventListener("click", () => {
-  showToast("Paste your Razorpay / Stripe / Lemon Squeezy link in app.js!");
+
+document.getElementById("btn-activate-key").addEventListener("click", () => {
+  const key = licenseInput.value.trim();
+  if (isValidLicenseKey(key)) {
+    isPro = true;
+    localStorage.setItem(PRO_STORAGE_KEY, "true");
+    syncProUI();
+    licenseFeedback.textContent = "Pro unlocked! Enjoy unlimited habits, tasks, themes & Rain sound.";
+    licenseFeedback.className = "license-feedback ok";
+    showToast("FocusGrid Pro activated!");
+    setTimeout(closePricing, 900);
+  } else {
+    licenseFeedback.textContent = "Invalid key. Use format FG-PRO-2026-XXXX (or check your purchase email).";
+    licenseFeedback.className = "license-feedback err";
+  }
+});
+
+/* Share My Streak — HTML5 Canvas Generator */
+const shareModal = document.getElementById("share-modal");
+const shareCanvas = document.getElementById("share-canvas");
+
+function renderShareCard() {
+  const ctx = shareCanvas.getContext("2d");
+  const W = shareCanvas.width;
+  const H = shareCanvas.height;
+  const cs = getComputedStyle(document.documentElement);
+  const bg = cs.getPropertyValue("--bg").trim() || "#f3f5fa";
+  const surface = cs.getPropertyValue("--surface").trim() || "#ffffff";
+  const border = cs.getPropertyValue("--border").trim() || "#e2e8f0";
+  const text = cs.getPropertyValue("--text").trim() || "#0f172a";
+  const muted = cs.getPropertyValue("--muted").trim() || "#64748b";
+  const primary = cs.getPropertyValue("--primary").trim() || "#4f46e5";
+  const accent2 = cs.getPropertyValue("--accent-2").trim() || "#06b6d4";
+  const success = cs.getPropertyValue("--success").trim() || "#10b981";
+
+  // Background
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Inner card
+  ctx.fillStyle = surface;
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 3;
+  roundRect(ctx, 44, 40, W - 88, H - 80, 28);
+  ctx.fill();
+  ctx.stroke();
+
+  // Header brand
+  const grad = ctx.createLinearGradient(88, 80, 148, 140);
+  grad.addColorStop(0, primary);
+  grad.addColorStop(1, accent2);
+  ctx.fillStyle = grad;
+  roundRect(ctx, 88, 82, 56, 56, 14);
+  ctx.fill();
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "800 30px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("F", 116, 121);
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = text;
+  ctx.font = "800 30px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+  ctx.fillText("FocusGrid", 162, 114);
+  ctx.fillStyle = muted;
+  ctx.font = "500 17px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+  ctx.fillText("My Daily Focus & Streak Snapshot", 162, 138);
+
+  // Stats pills row
+  const bestStreak = state.habits.reduce((m, h) => Math.max(m, calcStreak(h.days)), 0);
+  const stats = [
+    { label: "FOCUS TODAY", value: `${state.focusMinutesToday}m` },
+    { label: "SESSIONS", value: `${state.sessionsToday}` },
+    { label: "BEST STREAK", value: `${bestStreak}d` },
+  ];
+
+  stats.forEach((st, i) => {
+    const x = 88 + i * 310;
+    const y = 178;
+    ctx.fillStyle = bg;
+    roundRect(ctx, x, y, 284, 112, 18);
+    ctx.fill();
+
+    ctx.fillStyle = muted;
+    ctx.font = "700 14px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    ctx.fillText(st.label, x + 24, y + 36);
+
+    ctx.fillStyle = text;
+    ctx.font = "800 44px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    ctx.fillText(st.value, x + 24, y + 86);
+  });
+
+  // Weekly Bar Chart
+  const chartX = 88;
+  const chartY = 330;
+  const chartW = W - 176;
+  const chartH = 160;
+  const maxVal = Math.max(60, ...state.weeklyMinutes);
+  const tIdx = todayIndex();
+  const barGap = 24;
+  const barW = (chartW - barGap * 6) / 7;
+
+  DAY_KEYS.forEach((day, idx) => {
+    const val = state.weeklyMinutes[idx] || 0;
+    const h = Math.max(10, Math.round((val / maxVal) * (chartH - 36)));
+    const bx = chartX + idx * (barW + barGap);
+    const by = chartY + chartH - 26 - h;
+
+    ctx.fillStyle = idx === tIdx ? success : primary;
+    roundRect(ctx, bx, by, barW, h, 10);
+    ctx.fill();
+
+    ctx.fillStyle = muted;
+    ctx.textAlign = "center";
+    ctx.font = "700 15px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    ctx.fillText(day, bx + barW / 2, chartY + chartH);
+    ctx.font = "600 14px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    ctx.fillText(`${val}m`, bx + barW / 2, by - 8);
+  });
+
+  // Watermark footer
+  ctx.textAlign = "center";
+  ctx.fillStyle = muted;
+  ctx.font = "600 16px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+  ctx.fillText("Tracked with FocusGrid · vamsy16.github.io/Arena-OS", W / 2, H - 62);
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+const openShare = () => {
+  renderShareCard();
+  shareModal.classList.remove("hidden");
+};
+const closeShare = () => shareModal.classList.add("hidden");
+
+document.getElementById("btn-share-streak").addEventListener("click", openShare);
+document.getElementById("btn-close-share").addEventListener("click", closeShare);
+document.getElementById("btn-cancel-share").addEventListener("click", closeShare);
+shareModal.addEventListener("click", (e) => {
+  if (e.target === shareModal) closeShare();
+});
+
+document.getElementById("btn-download-png").addEventListener("click", () => {
+  const link = document.createElement("a");
+  link.download = `focusgrid-streak-${new Date().toISOString().slice(0, 10)}.png`;
+  link.href = shareCanvas.toDataURL("image/png");
+  link.click();
+  showToast("Streak card PNG downloaded!");
 });
 
 /* Init */
+syncProUI();
 applyTheme(state.theme);
 syncModeTabs();
 updateTimerUI();
