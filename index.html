@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FocusGrid — Study &amp; Focus Streak Studio</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar no-print">
+    <div class="brand">
+      <div class="logo-mark">F</div>
+      <div>
+        <div class="brand-name">FocusGrid</div>
+        <div class="brand-tag">Study &amp; Focus Streak Studio</div>
+      </div>
+    </div>
+
+    <div class="stats-bar">
+      <div class="stat-pill">
+        <span class="stat-label">Focus Today</span>
+        <strong id="stat-minutes">0m</strong>
+      </div>
+      <div class="stat-pill">
+        <span class="stat-label">Sessions</span>
+        <strong id="stat-sessions">0</strong>
+      </div>
+      <div class="stat-pill">
+        <span class="stat-label">Tasks Done</span>
+        <strong id="stat-tasks">0/0</strong>
+      </div>
+      <div class="stat-pill">
+        <span class="stat-label">Best Streak</span>
+        <strong id="stat-streak">0d</strong>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <select id="theme-select" class="theme-select" title="Choose theme">
+        <option value="light">☀ Light</option>
+        <option value="midnight">🌙 Midnight</option>
+        <option value="matcha">🍵 Matcha</option>
+        <option value="sunset">🌅 Sunset</option>
+      </select>
+      <button id="btn-export-report" class="btn btn-secondary">Export Report</button>
+      <button id="btn-settings" class="btn btn-secondary">Settings</button>
+      <button id="btn-pricing" class="btn btn-upgrade">Upgrade to Pro</button>
+    </div>
+  </header>
+
+  <main class="dashboard">
+    <!-- Left Column: Pomodoro Timer + Ambient Sound -->
+    <section class="card timer-card">
+      <div class="card-header">
+        <h2>Focus Timer</h2>
+        <span class="badge" id="timer-status-badge">Ready</span>
+      </div>
+
+      <div class="mode-tabs">
+        <button class="mode-tab active" data-mode="focus" id="tab-focus">Focus (25m)</button>
+        <button class="mode-tab" data-mode="short" id="tab-short">Short (5m)</button>
+        <button class="mode-tab" data-mode="long" id="tab-long">Long (15m)</button>
+      </div>
+
+      <div class="timer-ring-wrap">
+        <svg class="timer-ring" viewBox="0 0 220 220">
+          <circle class="ring-bg" cx="110" cy="110" r="96"></circle>
+          <circle class="ring-progress" id="ring-progress" cx="110" cy="110" r="96"></circle>
+        </svg>
+        <div class="timer-display">
+          <div id="timer-text">25:00</div>
+          <div class="timer-sub" id="timer-label">Deep Focus</div>
+        </div>
+      </div>
+
+      <div class="timer-controls">
+        <button id="btn-start" class="btn btn-primary btn-lg">Start</button>
+        <button id="btn-reset" class="btn btn-secondary btn-lg">Reset</button>
+      </div>
+
+      <p class="shortcut-hint">Tip: Press <kbd>Space</kbd> to start / pause</p>
+
+      <!-- Ambient Sound Generator -->
+      <div class="sound-box">
+        <div class="sound-header">
+          <span>Ambient Focus Sound</span>
+          <span class="muted-text" id="sound-status">Off</span>
+        </div>
+        <div class="sound-buttons">
+          <button class="sound-btn active" data-sound="off">Off</button>
+          <button class="sound-btn" data-sound="rain">Rain</button>
+          <button class="sound-btn" data-sound="brown">Brown</button>
+          <button class="sound-btn" data-sound="white">White</button>
+        </div>
+        <div class="volume-row">
+          <span class="muted-text">Vol</span>
+          <input id="sound-volume" type="range" min="0" max="100" value="35" />
+        </div>
+      </div>
+
+      <div class="quick-log">
+        <span class="muted-text">Studied offline?</span>
+        <button id="btn-log-session" class="btn btn-small">+ Log 25m</button>
+      </div>
+    </section>
+
+    <!-- Middle Column: Daily Tasks -->
+    <section class="card tasks-card">
+      <div class="card-header">
+        <h2>Today's Priorities</h2>
+        <span class="badge badge-soft" id="tasks-remaining">0 left</span>
+      </div>
+
+      <form id="task-form" class="add-form">
+        <input
+          id="task-input"
+          type="text"
+          placeholder="Add a study or work task..."
+          autocomplete="off"
+          required
+        />
+        <button type="submit" class="btn btn-primary">Add</button>
+      </form>
+
+      <div class="task-filters">
+        <div class="filter-pills">
+          <button class="filter-pill active" data-filter="all">All</button>
+          <button class="filter-pill" data-filter="active">Active</button>
+          <button class="filter-pill" data-filter="done">Done</button>
+        </div>
+        <button id="btn-clear-done" class="btn btn-ghost btn-xs">Clear done</button>
+      </div>
+
+      <ul id="task-list" class="task-list"></ul>
+    </section>
+
+    <!-- Right Column: Weekly Focus Chart -->
+    <section class="card chart-card">
+      <div class="card-header">
+        <h2>Weekly Focus</h2>
+        <span class="muted-text">Minutes logged</span>
+      </div>
+      <div id="weekly-chart" class="weekly-chart"></div>
+      <div class="goal-box">
+        <div class="goal-row">
+          <span>Daily Goal</span>
+          <strong id="goal-progress-text">0 / 120 min</strong>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" id="goal-progress-fill"></div>
+        </div>
+      </div>
+      <div class="backup-row no-print">
+        <button id="btn-backup-json" class="btn btn-small" style="width:100%;">Download Data Backup (.json)</button>
+      </div>
+    </section>
+
+    <!-- Full Width Bottom: Habit Streak Grid -->
+    <section class="card habits-card">
+      <div class="card-header">
+        <div>
+          <h2>Habit Streak Grid</h2>
+          <p class="muted-text">Tap any day to mark it complete and build your streak.</p>
+        </div>
+        <form id="habit-form" class="add-form add-form-inline no-print">
+          <input
+            id="habit-input"
+            type="text"
+            placeholder="New habit (e.g. Read 20 pages)"
+            autocomplete="off"
+            required
+          />
+          <button type="submit" class="btn btn-primary">+ Habit</button>
+        </form>
+      </div>
+
+      <div class="habits-table-wrap">
+        <table class="habits-table">
+          <thead>
+            <tr id="habits-head"></tr>
+          </thead>
+          <tbody id="habits-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Settings Modal -->
+  <div id="settings-modal" class="modal hidden no-print">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h2>Timer &amp; Goal Settings</h2>
+        <button id="btn-close-settings" class="btn btn-ghost">✕</button>
+      </div>
+      <form id="settings-form" class="settings-form">
+        <div class="form-group">
+          <label for="set-focus">Focus Duration (minutes)</label>
+          <input id="set-focus" type="number" min="1" max="180" required />
+        </div>
+        <div class="form-group">
+          <label for="set-short">Short Break (minutes)</label>
+          <input id="set-short" type="number" min="1" max="60" required />
+        </div>
+        <div class="form-group">
+          <label for="set-long">Long Break (minutes)</label>
+          <input id="set-long" type="number" min="1" max="90" required />
+        </div>
+        <div class="form-group">
+          <label for="set-goal">Daily Focus Goal (minutes)</label>
+          <input id="set-goal" type="number" min="15" max="960" required />
+        </div>
+        <div class="settings-actions">
+          <button type="button" id="btn-cancel-settings" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Settings</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Pricing Modal -->
+  <div id="pricing-modal" class="modal hidden no-print">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>FocusGrid Plans</h2>
+        <button id="btn-close-modal" class="btn btn-ghost">✕</button>
+      </div>
+      <div class="pricing-grid">
+        <div class="plan-card">
+          <div class="plan-name">Free</div>
+          <div class="plan-price">$0<span>/mo</span></div>
+          <ul>
+            <li>Pomodoro timer + ambient sounds</li>
+            <li>4 aesthetic themes</li>
+            <li>Tasks, habit streaks &amp; weekly chart</li>
+            <li>Local browser storage ($0 infra)</li>
+          </ul>
+          <button class="btn btn-secondary" style="width:100%;" id="btn-stay-free">Current Plan</button>
+        </div>
+        <div class="plan-card featured">
+          <div class="plan-badge">Popular</div>
+          <div class="plan-name">Pro</div>
+          <div class="plan-price">$5<span>/mo</span></div>
+          <ul>
+            <li>Unlimited habits &amp; history</li>
+            <li>Cloud sync across devices</li>
+            <li>Custom background wallpapers</li>
+            <li>Priority updates &amp; Discord access</li>
+          </ul>
+          <button class="btn btn-primary" style="width:100%;" id="btn-buy-pro">Connect Payment Link</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast no-print"></div>
+  <script src="app.js"></script>
+</body>
+</html>
