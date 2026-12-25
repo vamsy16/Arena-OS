@@ -1101,26 +1101,81 @@ syncModal?.addEventListener("click", (e) => {
   if (e.target === syncModal) closeSync();
 });
 
-document.getElementById("sync-email-form")?.addEventListener("submit", async (e) => {
+function friendlyAuthError(err) {
+  const msg = (err?.message || "").toLowerCase();
+  if (msg.includes("invalid login credentials")) return "Invalid email or password.";
+  if (msg.includes("password") && msg.includes("6")) return "Password must be at least 6 characters.";
+  if (msg.includes("already registered")) return "An account with this email already exists. Click Sign In.";
+  return err?.message || "Authentication failed. Please try again.";
+}
+
+document.getElementById("sync-auth-form")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const feedback = document.getElementById("sync-feedback");
   const email = document.getElementById("sync-email").value.trim();
+  const password = document.getElementById("sync-password").value;
   if (!supabaseClient) {
     feedback.textContent = "Supabase client not loaded. Check your internet connection.";
     feedback.className = "license-feedback err";
     return;
   }
-  feedback.textContent = "Sending magic link…";
-  feedback.className = "license-feedback";
-  const { error } = await supabaseClient.auth.signInWithOtp({
-    email,
-    options: { emailRedirectTo: window.location.origin + window.location.pathname },
-  });
-  if (error) {
-    feedback.textContent = error.message;
+  if (!email || password.length < 6) {
+    feedback.textContent = "Password must be at least 6 characters.";
     feedback.className = "license-feedback err";
+    return;
+  }
+  feedback.textContent = "Signing in...";
+  feedback.className = "license-feedback";
+  const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+  if (error) {
+    feedback.textContent = friendlyAuthError(error);
+    feedback.className = "license-feedback err";
+    return;
+  }
+  if (data?.user) {
+    await pullCloudProfile(data.user);
+    feedback.textContent = "Signed in & synced!";
+    feedback.className = "license-feedback ok";
+    showToast("Signed in & synced!");
+    setTimeout(closeSync, 600);
+  }
+});
+
+document.getElementById("btn-auth-signup")?.addEventListener("click", async () => {
+  const feedback = document.getElementById("sync-feedback");
+  const email = document.getElementById("sync-email").value.trim();
+  const password = document.getElementById("sync-password").value;
+  if (!supabaseClient) {
+    feedback.textContent = "Supabase client not loaded. Check your internet connection.";
+    feedback.className = "license-feedback err";
+    return;
+  }
+  if (!email) {
+    feedback.textContent = "Please enter your email address.";
+    feedback.className = "license-feedback err";
+    return;
+  }
+  if (password.length < 6) {
+    feedback.textContent = "Password must be at least 6 characters.";
+    feedback.className = "license-feedback err";
+    return;
+  }
+  feedback.textContent = "Creating account...";
+  feedback.className = "license-feedback";
+  const { data, error } = await supabaseClient.auth.signUp({ email, password });
+  if (error) {
+    feedback.textContent = friendlyAuthError(error);
+    feedback.className = "license-feedback err";
+    return;
+  }
+  if (data?.session?.user) {
+    await pullCloudProfile(data.session.user);
+    feedback.textContent = "Account created & synced!";
+    feedback.className = "license-feedback ok";
+    showToast("Account created & synced!");
+    setTimeout(closeSync, 600);
   } else {
-    feedback.textContent = "Check your inbox for the sign-in magic link!";
+    feedback.textContent = "Account created! Please check your email to confirm, then click Sign In.";
     feedback.className = "license-feedback ok";
   }
 });

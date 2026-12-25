@@ -387,14 +387,21 @@
       </div>
       <div id="sync-signed-out">
         <p class="muted-text" style="margin-bottom:12px;">
-          Sign in with an Email Magic Link to back up your tasks, habits, focus history, and Pro status across devices. Free mode always works without signing in.
+          Sign in or create an account to sync your tasks, habits, focus history, and Pro status across devices. Free mode always works without signing in.
         </p>
-        <form id="sync-email-form" class="settings-form">
+        <form id="sync-auth-form" class="settings-form">
           <div class="form-group">
             <label for="sync-email">Email Address</label>
             <input id="sync-email" type="email" placeholder="you@example.com" required />
           </div>
-          <button type="submit" class="btn btn-primary">Send Magic Link</button>
+          <div class="form-group">
+            <label for="sync-password">Password (min 6 characters)</label>
+            <input id="sync-password" type="password" placeholder="••••••" minlength="6" required />
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <button id="btn-auth-signin" type="submit" class="btn btn-primary">Sign In</button>
+            <button id="btn-auth-signup" type="button" class="btn btn-secondary">Create Account</button>
+          </div>
         </form>
         <button id="btn-google-signin" type="button" class="btn btn-secondary" style="width:100%; margin-top:8px;">Continue with Google</button>
         <p id="sync-feedback" class="license-feedback"></p>
