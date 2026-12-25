@@ -25,11 +25,15 @@ function syncProUI() {
   const optSunset = document.getElementById("opt-sunset");
   const btnPricing = document.getElementById("btn-pricing");
 
-  if (headerBadge) headerBadge.classList.toggle("hidden", !isPro);
+  if (headerBadge) {
+    headerBadge.classList.toggle("hidden", !isPro);
+    headerBadge.hidden = !isPro;
+    headerBadge.style.display = isPro ? "inline-flex" : "none";
+  }
   if (rainLock) rainLock.classList.toggle("hidden", isPro);
   if (optMatcha) optMatcha.textContent = isPro ? "🍵 Matcha" : "🍵 Matcha (PRO)";
   if (optSunset) optSunset.textContent = isPro ? "🌅 Sunset" : "🌅 Sunset (PRO)";
-  if (btnPricing) btnPricing.textContent = isPro ? "PRO Active" : "Upgrade to Pro";
+  if (btnPricing) btnPricing.textContent = isPro ? "Pro Active" : "Upgrade to Pro";
 
   const buyMonthly = document.getElementById("btn-buy-monthly");
   const buyPro = document.getElementById("btn-buy-pro");
@@ -65,13 +69,24 @@ let state = loadState();
 let taskFilter = "all";
 
 function loadState() {
+  const base = defaultState();
   try {
     const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("focusgrid_state_v1");
     if (raw) {
-      return { ...defaultState(), ...JSON.parse(raw) };
+      const parsed = JSON.parse(raw);
+      return {
+        ...base,
+        ...parsed,
+        weeklyMinutes:
+          Array.isArray(parsed.weeklyMinutes) && parsed.weeklyMinutes.length === 7
+            ? parsed.weeklyMinutes
+            : base.weeklyMinutes,
+        tasks: Array.isArray(parsed.tasks) && parsed.tasks.length > 0 ? parsed.tasks : base.tasks,
+        habits: Array.isArray(parsed.habits) && parsed.habits.length > 0 ? parsed.habits : base.habits,
+      };
     }
   } catch (_) {}
-  return defaultState();
+  return base;
 }
 
 function saveState() {
@@ -514,7 +529,7 @@ function renderStatsAndChart() {
 
   DAY_KEYS.forEach((day, idx) => {
     const val = state.weeklyMinutes[idx] || 0;
-    const hPct = Math.round((val / maxVal) * 100);
+    const hPct = val > 0 ? Math.max(8, Math.round((val / maxVal) * 100)) : 4;
     const col = document.createElement("div");
     col.className = "chart-col";
     col.innerHTML = `
